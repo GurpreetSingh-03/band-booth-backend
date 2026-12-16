@@ -1,4 +1,5 @@
 const mysql = require('mysql2/promise');
+const { getStudioTimeZone } = require('../utils/booking');
 
 const pool = mysql.createPool({
   host: process.env.DB_HOST || 'localhost',
@@ -6,16 +7,21 @@ const pool = mysql.createPool({
   user: process.env.DB_USER || 'root',
   password: process.env.DB_PASSWORD || '',
   database: process.env.DB_NAME || 'band-booth',
+  timezone: 'Z',
+  dateStrings: ['DATE', 'TIME'],
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
 });
 
 const testConnection = async () => {
+  const studioTimeZone = getStudioTimeZone();
   const connection = await pool.getConnection();
   try {
     await connection.ping();
-    console.log(`Connected to MySQL database "${process.env.DB_NAME || 'band-booth'}"`);
+    console.log(
+      `Connected to MySQL database "${process.env.DB_NAME || 'band-booth'}" (Studio Timezone: ${studioTimeZone})`
+    );
   } finally {
     connection.release();
   }

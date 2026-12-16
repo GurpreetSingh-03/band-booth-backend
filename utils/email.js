@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const nodemailer = require('nodemailer');
+const { OTP_EXPIRY_MINUTES } = require('../config/constants');
 
 const MAILJET_SEND_URL = 'https://api.mailjet.com/v3.1/send';
 
@@ -65,8 +66,8 @@ const sendOtpEmail = async ({ to, otp }) => {
   const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM, NODE_ENV } = process.env;
 
   const subject = 'Your Band Booth Verification OTP';
-  const text = `Your verification OTP is ${otp}. It is valid for 10 minutes.`;
-  const html = `<p>Your verification OTP is <strong>${otp}</strong>.</p><p>It is valid for 10 minutes.</p>`;
+  const text = `Your verification OTP is ${otp}. It is valid for ${OTP_EXPIRY_MINUTES} minutes.`;
+  const html = `<p>Your verification OTP is <strong>${otp}</strong>.</p><p>It is valid for ${OTP_EXPIRY_MINUTES} minutes.</p>`;
 
   if (mailjetKey && mailjetSecret) {
     return sendViaMailjet({ to, subject, text, html });
@@ -94,7 +95,7 @@ const sendOtpEmail = async ({ to, otp }) => {
   }
 
   if (NODE_ENV !== 'production') {
-    console.log(`[DEV EMAIL] To: ${to} | Subject: ${subject} | OTP: ${otp} (valid for 10 minutes)`);
+    console.log(`[DEV EMAIL] To: ${to} | Subject: ${subject} | OTP: ${otp} (valid for ${OTP_EXPIRY_MINUTES} minutes)`);
     return;
   }
 

@@ -1,5 +1,7 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/user.model');
+const { ROLES, HTTP_STATUS } = require('../config/constants');
+const { sendError } = require('../utils/response');
 
 const authenticate = async (req, res, next) => {
   try {
@@ -7,7 +9,10 @@ const authenticate = async (req, res, next) => {
     const [scheme, token] = authHeader.split(' ');
 
     if (scheme !== 'Bearer' || !token) {
-      return res.status(401).json({ success: false, message: 'Authorization token required' });
+      return sendError(res, {
+        statusCode: HTTP_STATUS.UNAUTHORIZED,
+        message: 'Authorization token required',
+      });
     }
 
     const jwtSecret = process.env.JWT_SECRET;
@@ -19,32 +24,41 @@ const authenticate = async (req, res, next) => {
     const user = await User.findById(decoded.id);
 
     if (!user || !user.is_verified) {
-      return res.status(401).json({ success: false, message: 'Invalid or inactive account' });
+      return sendError(res, {
+        statusCode: HTTP_STATUS.UNAUTHORIZED,
+        message: 'Invalid or inactive account',
+      });
     }
 
     if (decoded.role && decoded.role !== user.role) {
-      return res.status(403).json({ success: false, message: 'Access denied: role mismatch' });
+      return sendError(res, {
+        statusCode: HTTP_STATUS.FORBIDDEN,
+        message: 'Access denied: role mismatch',
+      });
     }
 
     req.user = user;
     return next();
   } catch (error) {
-    return res.status(401).json({ success: false, message: 'Invalid or expired token' });
+    return sendError(res, {
+      statusCode: HTTP_STATUS.UNAUTHORIZED,
+      message: 'Invalid or expired token',
+    });
   }
 };
 
 const requireRole = (...allowedRoles) => (req, res, next) => {
   if (!req.user || !allowedRoles.includes(req.user.role)) {
-    return res.status(403).json({
-      success: false,
+    return sendError(res, {
+      statusCode: HTTP_STATUS.FORBIDDEN,
       message: `Access denied: ${allowedRoles.join(' or ')} role required`,
     });
   }
   return next();
 };
 
-const requireUser = requireRole('user');
-const requireAdmin = requireRole('admin');
+const requireUser = requireRole(ROLES.USER);
+const requireAdmin = requireRole(ROLES.ADMIN);
 
 module.exports = {
   authenticate,

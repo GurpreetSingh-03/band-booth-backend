@@ -1,4 +1,5 @@
 const { pool } = require('../config/db');
+const { ROLES } = require('../config/constants');
 
 const findByEmail = async (email) => {
   const [rows] = await pool.query(
@@ -16,7 +17,7 @@ const findById = async (id) => {
   return rows[0] || null;
 };
 
-const createUser = async (email, role = 'user') => {
+const createUser = async (email, role = ROLES.USER) => {
   const [result] = await pool.query('INSERT INTO users (email, role) VALUES (?, ?)', [email, role]);
   return { id: result.insertId, email, password: null, role, is_verified: 0 };
 };

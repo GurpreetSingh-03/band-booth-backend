@@ -1,13 +1,19 @@
 const { pool } = require('../config/db');
+const { OTP_TYPES, OTP_EXPIRY_MINUTES } = require('../config/constants');
 
-const invalidatePreviousOtps = async (userId, type = 'registration') => {
+const invalidatePreviousOtps = async (userId, type = OTP_TYPES.REGISTRATION) => {
   await pool.query(
     'UPDATE otp_logs SET is_used = TRUE WHERE user_id = ? AND type = ? AND is_used = FALSE',
     [userId, type]
   );
 };
 
-const createOtpLog = async ({ userId, otp, type = 'registration', expiresInMinutes = 10 }) => {
+const createOtpLog = async ({
+  userId,
+  otp,
+  type = OTP_TYPES.REGISTRATION,
+  expiresInMinutes = OTP_EXPIRY_MINUTES,
+}) => {
   const [result] = await pool.query(
     `INSERT INTO otp_logs (user_id, otp, type, expires_at)
      VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL ? MINUTE))`,
@@ -16,7 +22,7 @@ const createOtpLog = async ({ userId, otp, type = 'registration', expiresInMinut
   return result.insertId;
 };
 
-const findLatestUnusedOtp = async (userId, type = 'registration') => {
+const findLatestUnusedOtp = async (userId, type = OTP_TYPES.REGISTRATION) => {
   const [rows] = await pool.query(
     `SELECT id, user_id, otp, type, is_used, expires_at,
             (expires_at > NOW()) AS is_not_expired

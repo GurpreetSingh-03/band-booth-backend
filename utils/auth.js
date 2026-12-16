@@ -1,13 +1,8 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/user.model');
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-const normalizeValidEmail = (rawEmail) => {
-  const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
-  return email && EMAIL_REGEX.test(email) ? email : null;
-};
+const { ROLES, DEFAULT_JWT_EXPIRES_IN, HTTP_STATUS } = require('../config/constants');
+const { sendSuccess, sendError } = require('./response');
 
 const signAuthToken = (user) => {
   const jwtSecret = process.env.JWT_SECRET;
@@ -18,51 +13,49 @@ const signAuthToken = (user) => {
   return jwt.sign(
     { id: user.id, email: user.email, role: user.role },
     jwtSecret,
-    { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
+    { expiresIn: process.env.JWT_EXPIRES_IN || DEFAULT_JWT_EXPIRES_IN }
   );
 };
 
 const loginWithRole = async ({ req, res, expectedRole }) => {
   try {
-    const email = normalizeValidEmail(req.body?.email);
-    const password = req.body?.password;
-
-    if (!email) {
-      return res.status(400).json({ success: false, message: 'Valid email is required' });
-    }
-    if (typeof password !== 'string' || !password) {
-      return res.status(400).json({ success: false, message: 'Password is required' });
-    }
+    const { email, password } = req.body;
 
     const user = await User.findByEmail(email);
     if (!user) {
-      return res.status(401).json({ success: false, message: 'Invalid email or password' });
+      return sendError(res, {
+        statusCode: HTTP_STATUS.UNAUTHORIZED,
+        message: 'Invalid email or password',
+      });
     }
 
     if (user.role !== expectedRole) {
-      return res.status(403).json({
-        success: false,
+      return sendError(res, {
+        statusCode: HTTP_STATUS.FORBIDDEN,
         message: `Access denied: ${expectedRole} role required`,
       });
     }
 
     if (!user.is_verified || !user.password) {
-      return res.status(403).json({
-        success: false,
+      return sendError(res, {
+        statusCode: HTTP_STATUS.FORBIDDEN,
         message: 'Please complete your registration first',
       });
     }
 
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
-      return res.status(401).json({ success: false, message: 'Invalid email or password' });
+      return sendError(res, {
+        statusCode: HTTP_STATUS.UNAUTHORIZED,
+        message: 'Invalid email or password',
+      });
     }
 
     const token = signAuthToken(user);
 
-    return res.status(200).json({
-      success: true,
-      message: `${expectedRole === 'admin' ? 'Admin' : 'User'} login successful`,
+    return sendSuccess(res, {
+      statusCode: HTTP_STATUS.OK,
+      message: `${expectedRole === ROLES.ADMIN ? 'Admin' : 'User'} login successful`,
       data: {
         token,
         user: {
@@ -74,12 +67,11 @@ const loginWithRole = async ({ req, res, expectedRole }) => {
     });
   } catch (error) {
     console.error(`loginWithRole (${expectedRole}) error:`, error);
-    return res.status(500).json({ success: false, message: 'Failed to login' });
+    return sendError(res, { statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR, message: 'Failed to login' });
   }
 };
 
 module.exports = {
-  normalizeValidEmail,
   signAuthToken,
   loginWithRole,
 };
