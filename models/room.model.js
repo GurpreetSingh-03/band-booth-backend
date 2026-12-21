@@ -11,7 +11,7 @@ const { slugify } = require('../utils/booking');
 const { buildPaginationMeta } = require('../utils/pagination');
 
 const ROOM_COLUMNS = `
-  id, name, slug, dimensions, capacity, description, included_equipment,
+  id, name, slug, dimensions, capacity, description, included_equipment, image_url,
   day_price, night_weekend_price, hourly_rate, pricing_mode, status,
   created_at, updated_at
 `;
@@ -70,6 +70,7 @@ const createRoom = async ({
   capacity = null,
   description = null,
   included_equipment = null,
+  image_url = null,
   day_price = DEFAULT_ROOM_DAY_PRICE,
   night_weekend_price = DEFAULT_ROOM_NIGHT_WEEKEND_PRICE,
   hourly_rate = null,
@@ -79,8 +80,8 @@ const createRoom = async ({
   const slug = slugify(name);
   const [result] = await pool.query(
     `INSERT INTO rooms
-      (name, slug, dimensions, capacity, description, included_equipment, day_price, night_weekend_price, hourly_rate, pricing_mode, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (name, slug, dimensions, capacity, description, included_equipment, image_url, day_price, night_weekend_price, hourly_rate, pricing_mode, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       name,
       slug,
@@ -88,6 +89,7 @@ const createRoom = async ({
       capacity,
       description,
       included_equipment,
+      image_url,
       day_price,
       night_weekend_price,
       hourly_rate,
@@ -105,6 +107,7 @@ const updateRoom = async (id, fields) => {
     'capacity',
     'description',
     'included_equipment',
+    'image_url',
     'day_price',
     'night_weekend_price',
     'hourly_rate',

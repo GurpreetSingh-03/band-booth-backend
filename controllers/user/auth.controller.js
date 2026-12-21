@@ -3,6 +3,7 @@ const User = require('../../models/user.model');
 const OtpLog = require('../../models/otpLog.model');
 const {
   ROLES,
+  USER_STATUSES,
   OTP_TYPES,
   OTP_EXPIRY_MINUTES,
   BCRYPT_SALT_ROUNDS,
@@ -22,6 +23,12 @@ const sendRegistrationOtp = async (req, res) => {
       return sendError(res, {
         statusCode: HTTP_STATUS.FORBIDDEN,
         message: 'Access denied: user role required',
+      });
+    }
+    if (user && user.status !== USER_STATUSES.ACTIVE) {
+      return sendError(res, {
+        statusCode: HTTP_STATUS.FORBIDDEN,
+        message: `Account is ${user.status}. Please contact support.`,
       });
     }
     if (user && user.password) {
@@ -77,6 +84,12 @@ const verifyRegistrationOtp = async (req, res) => {
         message: 'Access denied: user role required',
       });
     }
+    if (user.status !== USER_STATUSES.ACTIVE) {
+      return sendError(res, {
+        statusCode: HTTP_STATUS.FORBIDDEN,
+        message: `Account is ${user.status}. Please contact support.`,
+      });
+    }
     if (user.password) {
       return sendError(res, {
         statusCode: HTTP_STATUS.CONFLICT,
@@ -127,6 +140,12 @@ const createPassword = async (req, res) => {
       return sendError(res, {
         statusCode: HTTP_STATUS.FORBIDDEN,
         message: 'Access denied: user role required',
+      });
+    }
+    if (user.status !== USER_STATUSES.ACTIVE) {
+      return sendError(res, {
+        statusCode: HTTP_STATUS.FORBIDDEN,
+        message: `Account is ${user.status}. Please contact support.`,
       });
     }
     if (user.password) {

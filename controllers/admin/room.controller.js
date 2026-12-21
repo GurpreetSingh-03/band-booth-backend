@@ -4,11 +4,13 @@ const {
   ROOM_STATUSES,
   DEFAULT_ROOM_DAY_PRICE,
   DEFAULT_ROOM_NIGHT_WEEKEND_PRICE,
+  UPLOAD_DIRS,
   HTTP_STATUS,
 } = require('../../config/constants');
 const { slugify } = require('../../utils/booking');
 const { parsePagination } = require('../../utils/pagination');
 const { sendSuccess, sendPaginated, sendError } = require('../../utils/response');
+const { cleanupFilePath, deleteStoredImage } = require('../../middlewares/upload.middleware');
 
 const listRooms = async (req, res) => {
   try {
@@ -53,6 +55,7 @@ const createRoom = async (req, res) => {
       capacity = null,
       description = null,
       included_equipment = null,
+      image_url = null,
       day_price = DEFAULT_ROOM_DAY_PRICE,
       night_weekend_price = DEFAULT_ROOM_NIGHT_WEEKEND_PRICE,
       hourly_rate = null,
@@ -61,11 +64,16 @@ const createRoom = async (req, res) => {
     } = req.body;
 
     if (await Room.findByNameOrSlug(name, slugify(name))) {
+      cleanupFilePath(req.file?.path);
       return sendError(res, {
         statusCode: HTTP_STATUS.CONFLICT,
         message: 'Room with this name already exists',
       });
     }
+
+    const resolvedImageUrl = req.file
+      ? `/${UPLOAD_DIRS.ROOT}/${UPLOAD_DIRS.ROOMS}/${req.file.filename}`
+      : image_url;
 
     const room = await Room.createRoom({
       name,
@@ -73,6 +81,7 @@ const createRoom = async (req, res) => {
       capacity,
       description,
       included_equipment,
+      image_url: resolvedImageUrl,
       day_price: Number(day_price.toFixed(2)),
       night_weekend_price: Number(night_weekend_price.toFixed(2)),
       hourly_rate: hourly_rate !== null ? Number(hourly_rate.toFixed(2)) : null,
@@ -86,6 +95,7 @@ const createRoom = async (req, res) => {
       data: room,
     });
   } catch (error) {
+    cleanupFilePath(req.file?.path);
     console.error('admin createRoom error:', error);
     return sendError(res, {
       statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
@@ -99,12 +109,14 @@ const updateRoom = async (req, res) => {
     const id = req.params.id;
     const room = await Room.findById(id);
     if (!room) {
+      cleanupFilePath(req.file?.path);
       return sendError(res, { statusCode: HTTP_STATUS.NOT_FOUND, message: 'Room not found' });
     }
 
     if (req.body.name !== undefined) {
       const duplicate = await Room.findByNameOrSlug(req.body.name, slugify(req.body.name), id);
       if (duplicate) {
+        cleanupFilePath(req.file?.path);
         return sendError(res, {
           statusCode: HTTP_STATUS.CONFLICT,
           message: 'Another room with this name already exists',
@@ -119,6 +131,7 @@ const updateRoom = async (req, res) => {
       'capacity',
       'description',
       'included_equipment',
+      'image_url',
       'day_price',
       'night_weekend_price',
       'hourly_rate',
@@ -131,9 +144,19 @@ const updateRoom = async (req, res) => {
       }
     }
 
+    if (req.file) {
+      updates.image_url = `/${UPLOAD_DIRS.ROOT}/${UPLOAD_DIRS.ROOMS}/${req.file.filename}`;
+    }
+
     const updated = await Room.updateRoom(id, updates);
+
+    if (updates.image_url !== undefined && room.image_url && room.image_url !== updates.image_url) {
+      deleteStoredImage(room.image_url);
+    }
+
     return sendSuccess(res, { message: 'Room updated successfully', data: updated });
   } catch (error) {
+    cleanupFilePath(req.file?.path);
     console.error('admin updateRoom error:', error);
     return sendError(res, {
       statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
@@ -158,6 +181,7 @@ const deleteRoom = async (req, res) => {
     }
 
     await Room.deleteRoom(id);
+    deleteStoredImage(room.image_url);
     return sendSuccess(res, { message: 'Room deleted successfully' });
   } catch (error) {
     console.error('admin deleteRoom error:', error);

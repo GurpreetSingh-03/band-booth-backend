@@ -3,11 +3,13 @@ const {
   INSTRUMENT_STATUSES,
   DEFAULT_INSTRUMENT_CATEGORY,
   DEFAULT_INSTRUMENT_PRICE,
+  UPLOAD_DIRS,
   HTTP_STATUS,
 } = require('../../config/constants');
 const { parseBookingSlot } = require('../../utils/booking');
 const { parsePagination } = require('../../utils/pagination');
 const { sendSuccess, sendPaginated, sendError } = require('../../utils/response');
+const { cleanupFilePath, deleteStoredImage } = require('../../middlewares/upload.middleware');
 
 const listInstruments = async (req, res) => {
   try {
@@ -92,6 +94,7 @@ const createInstrument = async (req, res) => {
       name,
       category = DEFAULT_INSTRUMENT_CATEGORY,
       description = null,
+      image_url = null,
       total_quantity = 0,
       maintenance_quantity = 0,
       price = DEFAULT_INSTRUMENT_PRICE,
@@ -99,16 +102,22 @@ const createInstrument = async (req, res) => {
     } = req.body;
 
     if (await Instrument.findByName(name)) {
+      cleanupFilePath(req.file?.path);
       return sendError(res, {
         statusCode: HTTP_STATUS.CONFLICT,
         message: 'Instrument with this name already exists',
       });
     }
 
+    const resolvedImageUrl = req.file
+      ? `/${UPLOAD_DIRS.ROOT}/${UPLOAD_DIRS.INSTRUMENTS}/${req.file.filename}`
+      : image_url;
+
     const instrument = await Instrument.createInstrument({
       name,
       category,
       description,
+      image_url: resolvedImageUrl,
       total_quantity,
       maintenance_quantity,
       price: Number(price.toFixed(2)),
@@ -121,6 +130,7 @@ const createInstrument = async (req, res) => {
       data: instrument,
     });
   } catch (error) {
+    cleanupFilePath(req.file?.path);
     console.error('admin createInstrument error:', error);
     return sendError(res, {
       statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
@@ -134,10 +144,12 @@ const updateInstrument = async (req, res) => {
     const id = req.params.id;
     const existing = await Instrument.findById(id);
     if (!existing) {
+      cleanupFilePath(req.file?.path);
       return sendError(res, { statusCode: HTTP_STATUS.NOT_FOUND, message: 'Instrument not found' });
     }
 
     if (req.body.name !== undefined && (await Instrument.findByName(req.body.name, id))) {
+      cleanupFilePath(req.file?.path);
       return sendError(res, {
         statusCode: HTTP_STATUS.CONFLICT,
         message: 'Another instrument with this name already exists',
@@ -152,6 +164,7 @@ const updateInstrument = async (req, res) => {
         : existing.maintenance_quantity;
 
     if (nextMaint > nextTotal) {
+      cleanupFilePath(req.file?.path);
       return sendError(res, {
         statusCode: HTTP_STATUS.BAD_REQUEST,
         message: 'maintenance_quantity must be between 0 and total_quantity',
@@ -159,16 +172,25 @@ const updateInstrument = async (req, res) => {
     }
 
     const updates = {};
-    for (const field of ['name', 'category', 'description', 'total_quantity', 'maintenance_quantity', 'status']) {
+    for (const field of ['name', 'category', 'description', 'image_url', 'total_quantity', 'maintenance_quantity', 'status']) {
       if (req.body[field] !== undefined) updates[field] = req.body[field];
     }
     if (req.body.price !== undefined) {
       updates.price = Number(req.body.price.toFixed(2));
     }
+    if (req.file) {
+      updates.image_url = `/${UPLOAD_DIRS.ROOT}/${UPLOAD_DIRS.INSTRUMENTS}/${req.file.filename}`;
+    }
 
     const updated = await Instrument.updateInstrument(id, updates);
+
+    if (updates.image_url !== undefined && existing.image_url && existing.image_url !== updates.image_url) {
+      deleteStoredImage(existing.image_url);
+    }
+
     return sendSuccess(res, { message: 'Instrument updated successfully', data: updated });
   } catch (error) {
+    cleanupFilePath(req.file?.path);
     console.error('admin updateInstrument error:', error);
     return sendError(res, {
       statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
@@ -241,6 +263,7 @@ const deleteInstrument = async (req, res) => {
     }
 
     await Instrument.deleteInstrument(id);
+    deleteStoredImage(existing.image_url);
     return sendSuccess(res, { message: 'Instrument deleted successfully' });
   } catch (error) {
     console.error('admin deleteInstrument error:', error);

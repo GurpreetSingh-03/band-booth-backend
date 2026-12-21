@@ -1,7 +1,7 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/user.model');
-const { ROLES, DEFAULT_JWT_EXPIRES_IN, HTTP_STATUS } = require('../config/constants');
+const { ROLES, USER_STATUSES, DEFAULT_JWT_EXPIRES_IN, HTTP_STATUS } = require('../config/constants');
 const { sendSuccess, sendError } = require('./response');
 
 const signAuthToken = (user) => {
@@ -43,6 +43,13 @@ const loginWithRole = async ({ req, res, expectedRole }) => {
       });
     }
 
+    if (user.status !== USER_STATUSES.ACTIVE) {
+      return sendError(res, {
+        statusCode: HTTP_STATUS.FORBIDDEN,
+        message: `Account is ${user.status}. Please contact support.`,
+      });
+    }
+
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
       return sendError(res, {
@@ -62,6 +69,7 @@ const loginWithRole = async ({ req, res, expectedRole }) => {
           id: user.id,
           email: user.email,
           role: user.role,
+          status: user.status,
         },
       },
     });

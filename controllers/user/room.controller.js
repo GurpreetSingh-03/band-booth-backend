@@ -60,6 +60,7 @@ const getRoomAvailability = async (req, res) => {
         room: {
           id: room.id,
           name: room.name,
+          image_url: room.image_url,
           day_price: Number(room.day_price),
           night_weekend_price: Number(room.night_weekend_price),
           pricing_mode: room.pricing_mode,

@@ -47,12 +47,20 @@ const createRoomRules = [
     .withMessage('Room name is required'),
   body('dimensions').optional({ values: 'null' }).isString().trim(),
   body('capacity')
+    .customSanitizer((val) => (val === '' ? null : val))
     .optional({ values: 'null' })
     .isInt({ min: 1 })
     .withMessage('capacity must be a positive integer')
     .toInt(),
   body('description').optional({ values: 'null' }).isString(),
   body('included_equipment').optional({ values: 'null' }).isString(),
+  body('image_url')
+    .customSanitizer((val) => (val === '' ? null : val))
+    .optional({ values: 'null' })
+    .isString()
+    .trim()
+    .isLength({ max: 500 })
+    .withMessage('image_url cannot exceed 500 characters'),
   body('day_price')
     .optional()
     .isFloat({ min: 0 })
@@ -64,6 +72,7 @@ const createRoomRules = [
     .withMessage('night_weekend_price must be a non-negative number')
     .toFloat(),
   body('hourly_rate')
+    .customSanitizer((val) => (val === '' ? null : val))
     .optional({ values: 'null' })
     .isFloat({ min: 0 })
     .withMessage('hourly_rate must be a non-negative number')
@@ -89,12 +98,20 @@ const updateRoomRules = [
     .withMessage('Room name cannot be empty'),
   body('dimensions').optional({ values: 'null' }).isString().trim(),
   body('capacity')
+    .customSanitizer((val) => (val === '' ? null : val))
     .optional({ values: 'null' })
     .isInt({ min: 1 })
     .withMessage('capacity must be a positive integer')
     .toInt(),
   body('description').optional({ values: 'null' }).isString(),
   body('included_equipment').optional({ values: 'null' }).isString(),
+  body('image_url')
+    .customSanitizer((val) => (val === '' ? null : val))
+    .optional({ values: 'null' })
+    .isString()
+    .trim()
+    .isLength({ max: 500 })
+    .withMessage('image_url cannot exceed 500 characters'),
   body('day_price')
     .optional()
     .isFloat({ min: 0 })
@@ -106,6 +123,7 @@ const updateRoomRules = [
     .withMessage('night_weekend_price must be a non-negative number')
     .toFloat(),
   body('hourly_rate')
+    .customSanitizer((val) => (val === '' ? null : val))
     .optional({ values: 'null' })
     .isFloat({ min: 0 })
     .withMessage('hourly_rate must be a non-negative number')

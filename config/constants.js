@@ -99,6 +99,25 @@ const MAX_FIXED_BOOKING_HOURS = 24;
 
 const DEFAULT_STUDIO_TIMEZONE = 'Australia/Melbourne';
 
+const USER_STATUSES = {
+  ACTIVE: 'active',
+  SUSPENDED: 'suspended',
+  ARCHIVED: 'archived',
+};
+
+const UPLOAD_DIRS = {
+  ROOT: 'uploads',
+  ROOMS: 'rooms',
+  INSTRUMENTS: 'instruments',
+};
+
+const UPLOAD_LIMITS = {
+  MAX_FILE_SIZE_BYTES: 5 * 1024 * 1024,
+  ALLOWED_IMAGE_MIME_TYPES: ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'],
+};
+
+const MAX_ANALYTICS_RANGE_DAYS = 366;
+
 module.exports = {
   HTTP_STATUS,
   ROLES,
@@ -135,4 +154,9 @@ module.exports = {
   MIN_FIXED_BOOKING_HOURS,
   MAX_FIXED_BOOKING_HOURS,
   DEFAULT_STUDIO_TIMEZONE,
+  USER_STATUSES,
+  VALID_USER_STATUSES: Object.values(USER_STATUSES),
+  UPLOAD_DIRS,
+  UPLOAD_LIMITS,
+  MAX_ANALYTICS_RANGE_DAYS,
 };

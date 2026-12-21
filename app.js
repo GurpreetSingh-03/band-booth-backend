@@ -1,7 +1,8 @@
+const path = require('path');
 const express = require('express');
 const cors = require('cors');
 const routes = require('./routes');
-const { HTTP_STATUS } = require('./config/constants');
+const { HTTP_STATUS, UPLOAD_DIRS } = require('./config/constants');
 const { sendSuccess, sendError } = require('./utils/response');
 
 const app = express();
@@ -10,6 +11,9 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+// Static uploaded images
+app.use(`/${UPLOAD_DIRS.ROOT}`, express.static(path.join(__dirname, UPLOAD_DIRS.ROOT)));
 
 // API routes
 app.use('/api', routes);

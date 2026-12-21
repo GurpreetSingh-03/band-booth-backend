@@ -1,11 +1,16 @@
 const { validationResult } = require('express-validator');
 const { HTTP_STATUS } = require('../config/constants');
 const { sendError } = require('../utils/response');
+const { cleanupFilePath } = require('./upload.middleware');
 
 const validateRequest = (req, res, next) => {
   const result = validationResult(req);
   if (result.isEmpty()) {
     return next();
+  }
+
+  if (req.file?.path) {
+    cleanupFilePath(req.file.path);
   }
 
   const formattedErrors = result.array({ onlyFirstError: true }).map((err) => ({

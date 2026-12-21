@@ -1,6 +1,6 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/user.model');
-const { ROLES, HTTP_STATUS } = require('../config/constants');
+const { ROLES, USER_STATUSES, HTTP_STATUS } = require('../config/constants');
 const { sendError } = require('../utils/response');
 
 const authenticate = async (req, res, next) => {
@@ -27,6 +27,13 @@ const authenticate = async (req, res, next) => {
       return sendError(res, {
         statusCode: HTTP_STATUS.UNAUTHORIZED,
         message: 'Invalid or inactive account',
+      });
+    }
+
+    if (user.status !== USER_STATUSES.ACTIVE) {
+      return sendError(res, {
+        statusCode: HTTP_STATUS.FORBIDDEN,
+        message: `Account is ${user.status}. Please contact support.`,
       });
     }
 

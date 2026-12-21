@@ -80,6 +80,13 @@ const createInstrumentRules = [
     .withMessage('Category cannot be empty')
     .toLowerCase(),
   body('description').optional({ values: 'null' }).isString(),
+  body('image_url')
+    .customSanitizer((val) => (val === '' ? null : val))
+    .optional({ values: 'null' })
+    .isString()
+    .trim()
+    .isLength({ max: 500 })
+    .withMessage('image_url cannot exceed 500 characters'),
   body('total_quantity')
     .optional()
     .isInt({ min: 0 })
@@ -126,6 +133,13 @@ const updateInstrumentRules = [
     .withMessage('Category cannot be empty')
     .toLowerCase(),
   body('description').optional({ values: 'null' }).isString(),
+  body('image_url')
+    .customSanitizer((val) => (val === '' ? null : val))
+    .optional({ values: 'null' })
+    .isString()
+    .trim()
+    .isLength({ max: 500 })
+    .withMessage('image_url cannot exceed 500 characters'),
   body('total_quantity')
     .optional()
     .isInt({ min: 0 })

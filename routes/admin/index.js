@@ -7,5 +7,7 @@ router.use('/rooms', authenticate, requireAdmin, require('./room.routes'));
 router.use('/instruments', authenticate, requireAdmin, require('./instrument.routes'));
 router.use('/bookings', authenticate, requireAdmin, require('./booking.routes'));
 router.use('/settings', authenticate, requireAdmin, require('./setting.routes'));
+router.use('/users', authenticate, requireAdmin, require('./user.routes'));
+router.use('/dashboard', authenticate, requireAdmin, require('./dashboard.routes'));
 
 module.exports = router;

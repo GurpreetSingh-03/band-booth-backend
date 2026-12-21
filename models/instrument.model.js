@@ -9,7 +9,7 @@ const {
 const { buildPaginationMeta } = require('../utils/pagination');
 
 const INSTRUMENT_COLUMNS = `
-  id, name, category, description, total_quantity, maintenance_quantity,
+  id, name, category, description, image_url, total_quantity, maintenance_quantity,
   GREATEST(total_quantity - maintenance_quantity, 0) AS usable_quantity,
   price, status, created_at, updated_at
 `;
@@ -100,6 +100,7 @@ const findAvailabilityForSlot = async ({
        i.name,
        i.category,
        i.description,
+       i.image_url,
        i.total_quantity,
        i.maintenance_quantity,
        GREATEST(i.total_quantity - i.maintenance_quantity, 0) AS usable_quantity,
@@ -139,6 +140,7 @@ const createInstrument = async ({
   name,
   category = DEFAULT_INSTRUMENT_CATEGORY,
   description = null,
+  image_url = null,
   total_quantity = 0,
   maintenance_quantity = 0,
   price = DEFAULT_INSTRUMENT_PRICE,
@@ -146,9 +148,9 @@ const createInstrument = async ({
 }) => {
   const [result] = await pool.query(
     `INSERT INTO instruments
-      (name, category, description, total_quantity, maintenance_quantity, price, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    [name, category, description, total_quantity, maintenance_quantity, price, status]
+      (name, category, description, image_url, total_quantity, maintenance_quantity, price, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [name, category, description, image_url, total_quantity, maintenance_quantity, price, status]
   );
   return findById(result.insertId);
 };
@@ -158,6 +160,7 @@ const updateInstrument = async (id, fields) => {
     'name',
     'category',
     'description',
+    'image_url',
     'total_quantity',
     'maintenance_quantity',
     'price',
