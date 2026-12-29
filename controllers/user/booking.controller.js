@@ -2,7 +2,8 @@ const Booking = require('../../models/booking.model');
 const {
   BOOKING_STATUSES,
   ACTIVE_BOOKING_STATUSES,
-  BOOKING_CANCELLATION_ACTORS,
+  BOOKING_SOURCES,
+  STATUS_LOG_ACTORS,
   HTTP_STATUS,
 } = require('../../config/constants');
 const { parseBookingSlot, hasSlotStartedOrPassed } = require('../../utils/booking');
@@ -17,9 +18,15 @@ const createBooking = async (req, res) => {
       end_time: req.body.end_time,
       allowPast: false,
     });
+    if (slot.error) {
+      return sendError(res, { statusCode: HTTP_STATUS.BAD_REQUEST, message: slot.error });
+    }
 
     const booking = await Booking.createBookingAtomic({
       userId: req.user.id,
+      actorUserId: req.user.id,
+      actorRole: STATUS_LOG_ACTORS.USER,
+      bookingSource: BOOKING_SOURCES.WEB,
       roomId: req.body.room_id,
       bookingDate: slot.bookingDate,
       startTime: slot.startTime,
@@ -52,12 +59,13 @@ const createBooking = async (req, res) => {
 
 const listMyBookings = async (req, res) => {
   try {
-    const { status, date, upcoming } = req.query;
+    const { status, payment_status, date, upcoming } = req.query;
     const { page, limit } = parsePagination(req.query);
 
     const result = await Booking.findBookings({
       userId: req.user.id,
       status: status || null,
+      paymentStatus: payment_status || null,
       date: date || null,
       upcoming: upcoming === 'true',
       page,
@@ -117,10 +125,11 @@ const cancelMyBooking = async (req, res) => {
       });
     }
 
-    const updated = await Booking.updateStatus({
+    const updated = await Booking.updateStatusAtomic({
       bookingId: id,
-      status: BOOKING_STATUSES.CANCELLED,
-      cancelledBy: BOOKING_CANCELLATION_ACTORS.USER,
+      toStatus: BOOKING_STATUSES.CANCELLED,
+      actorUserId: req.user.id,
+      actorRole: STATUS_LOG_ACTORS.USER,
       cancellationReason: req.body?.reason || null,
     });
 
@@ -129,6 +138,9 @@ const cancelMyBooking = async (req, res) => {
       data: updated,
     });
   } catch (error) {
+    if (error instanceof Booking.BookingConflictError) {
+      return sendError(res, { statusCode: error.statusCode, message: error.message });
+    }
     console.error('user cancelMyBooking error:', error);
     return sendError(res, {
       statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,

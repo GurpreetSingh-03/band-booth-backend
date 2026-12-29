@@ -15,10 +15,13 @@ const pool = mysql.createPool({
 });
 
 const testConnection = async () => {
-  const studioTimeZone = getStudioTimeZone();
   const connection = await pool.getConnection();
   try {
     await connection.ping();
+    // Lazy-require Setting to avoid circular dependency while loading studio rules into runtime cache
+    const Setting = require('../models/setting.model');
+    await Setting.getSettingsMap();
+    const studioTimeZone = getStudioTimeZone();
     console.log(
       `Connected to MySQL database "${process.env.DB_NAME || 'band-booth'}" (Studio Timezone: ${studioTimeZone})`
     );

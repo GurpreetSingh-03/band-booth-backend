@@ -139,6 +139,17 @@ const createInstrument = async (req, res) => {
   }
 };
 
+const checkInstrumentFutureConflicts = async ({ id, nextUsable, nextStatus }) => {
+  const { maxBookedQty, peakDate } = await Instrument.getMaxFutureBookedSlot(id);
+  if (nextStatus === INSTRUMENT_STATUSES.INACTIVE && maxBookedQty > 0) {
+    return `Cannot deactivate instrument while ${maxBookedQty} unit(s) are booked for future sessions (e.g. on ${peakDate})`;
+  }
+  if (nextUsable < maxBookedQty) {
+    return `Cannot reduce usable stock to ${nextUsable}: ${maxBookedQty} unit(s) are already booked for future sessions (e.g. on ${peakDate})`;
+  }
+  return null;
+};
+
 const updateInstrument = async (req, res) => {
   try {
     const id = req.params.id;
@@ -169,6 +180,17 @@ const updateInstrument = async (req, res) => {
         statusCode: HTTP_STATUS.BAD_REQUEST,
         message: 'maintenance_quantity must be between 0 and total_quantity',
       });
+    }
+
+    const nextStatus = req.body.status !== undefined ? req.body.status : existing.status;
+    const conflictMsg = await checkInstrumentFutureConflicts({
+      id,
+      nextUsable: nextTotal - nextMaint,
+      nextStatus,
+    });
+    if (conflictMsg) {
+      cleanupFilePath(req.file?.path);
+      return sendError(res, { statusCode: HTTP_STATUS.CONFLICT, message: conflictMsg });
     }
 
     const updates = {};
@@ -230,6 +252,15 @@ const adjustInstrumentStock = async (req, res) => {
         statusCode: HTTP_STATUS.BAD_REQUEST,
         message: 'maintenance_quantity must be between 0 and total_quantity',
       });
+    }
+
+    const conflictMsg = await checkInstrumentFutureConflicts({
+      id,
+      nextUsable: nextTotal - nextMaint,
+      nextStatus: existing.status,
+    });
+    if (conflictMsg) {
+      return sendError(res, { statusCode: HTTP_STATUS.CONFLICT, message: conflictMsg });
     }
 
     const updated = await Instrument.updateInstrument(id, {

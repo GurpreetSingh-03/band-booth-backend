@@ -7,6 +7,7 @@ const {
   PAGINATION,
 } = require('../config/constants');
 const { buildPaginationMeta } = require('../utils/pagination');
+const { getStudioNowParts } = require('../utils/booking');
 
 const INSTRUMENT_COLUMNS = `
   id, name, category, description, image_url, total_quantity, maintenance_quantity,
@@ -194,6 +195,55 @@ const hasBookings = async (instrumentId) => {
   return rows.length > 0;
 };
 
+const getMaxFutureBookedSlot = async (instrumentId) => {
+  const now = getStudioNowParts();
+  const [rows] = await pool.query(
+    `SELECT
+       DATE_FORMAT(b.booking_date, '%Y-%m-%d') AS booking_date,
+       b.start_time,
+       b.end_time,
+       bi.quantity
+     FROM booking_instruments bi
+     INNER JOIN bookings b ON b.id = bi.booking_id
+     WHERE bi.instrument_id = ?
+       AND b.status IN (?)
+       AND (b.booking_date > ? OR (b.booking_date = ? AND b.end_time > ?))`,
+    [instrumentId, ACTIVE_BOOKING_STATUSES, now.date, now.date, now.time]
+  );
+
+  if (rows.length === 0) {
+    return { maxBookedQty: 0, peakDate: null };
+  }
+
+  const byDate = new Map();
+  for (const row of rows) {
+    if (!byDate.has(row.booking_date)) byDate.set(row.booking_date, []);
+    const startH = Number(String(row.start_time).slice(0, 2));
+    const endH = Number(String(row.end_time).slice(0, 2));
+    const qty = Number(row.quantity || 0);
+    byDate.get(row.booking_date).push({ hour: startH, delta: qty });
+    byDate.get(row.booking_date).push({ hour: endH, delta: -qty });
+  }
+
+  let maxBookedQty = 0;
+  let peakDate = null;
+
+  for (const [dateStr, events] of byDate.entries()) {
+    // End events (-delta) come before start events (+delta) at the same hour (zero-gap allowed)
+    events.sort((a, b) => (a.hour !== b.hour ? a.hour - b.hour : a.delta - b.delta));
+    let running = 0;
+    for (const ev of events) {
+      running += ev.delta;
+      if (running > maxBookedQty) {
+        maxBookedQty = running;
+        peakDate = dateStr;
+      }
+    }
+  }
+
+  return { maxBookedQty, peakDate };
+};
+
 const deleteInstrument = async (id) => {
   const [result] = await pool.query('DELETE FROM instruments WHERE id = ?', [id]);
   return result.affectedRows > 0;
@@ -207,5 +257,6 @@ module.exports = {
   createInstrument,
   updateInstrument,
   hasBookings,
+  getMaxFutureBookedSlot,
   deleteInstrument,
 };

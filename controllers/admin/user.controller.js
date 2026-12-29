@@ -1,6 +1,63 @@
 const User = require('../../models/user.model');
+const Booking = require('../../models/booking.model');
 const { ROLES, USER_STATUSES, HTTP_STATUS } = require('../../config/constants');
-const { sendSuccess, sendError } = require('../../utils/response');
+const { parsePagination } = require('../../utils/pagination');
+const { sendSuccess, sendPaginated, sendError } = require('../../utils/response');
+
+const listUsers = async (req, res) => {
+  try {
+    await Booking.autoCompletePastBookings();
+    const { page, limit, offset } = parsePagination(req.query);
+    const { search, status, is_verified, sort_by, sort_order } = req.query;
+
+    const { items, pagination } = await User.findCustomers({
+      search: search || null,
+      status: status || null,
+      isVerified: is_verified ?? null,
+      sortBy: sort_by || 'created_at',
+      sortOrder: sort_order || 'desc',
+      page,
+      limit,
+      offset,
+    });
+
+    return sendPaginated(res, {
+      message: 'Customers fetched successfully',
+      items,
+      pagination,
+    });
+  } catch (error) {
+    console.error('admin listUsers error:', error);
+    return sendError(res, {
+      statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+      message: 'Failed to fetch customers',
+    });
+  }
+};
+
+const getUserDetail = async (req, res) => {
+  try {
+    await Booking.autoCompletePastBookings();
+    const customer = await User.findCustomerDetail(req.params.id);
+    if (!customer) {
+      return sendError(res, {
+        statusCode: HTTP_STATUS.NOT_FOUND,
+        message: 'Customer not found',
+      });
+    }
+
+    return sendSuccess(res, {
+      message: 'Customer details fetched successfully',
+      data: customer,
+    });
+  } catch (error) {
+    console.error('admin getUserDetail error:', error);
+    return sendError(res, {
+      statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+      message: 'Failed to fetch customer details',
+    });
+  }
+};
 
 const findManageableUser = async (req, res) => {
   const targetId = req.params.id;
@@ -74,6 +131,8 @@ const deleteUser = async (req, res) => {
 };
 
 module.exports = {
+  listUsers,
+  getUserDetail,
   flagUser,
   deleteUser,
 };

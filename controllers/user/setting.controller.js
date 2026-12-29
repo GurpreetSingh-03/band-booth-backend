@@ -1,6 +1,5 @@
 const Setting = require('../../models/setting.model');
 const { HTTP_STATUS } = require('../../config/constants');
-const { getStudioTimeZone } = require('../../utils/booking');
 const { sendSuccess, sendError } = require('../../utils/response');
 
 const getPublicSettings = async (req, res) => {
@@ -8,10 +7,7 @@ const getPublicSettings = async (req, res) => {
     const settings = await Setting.getSettingsMap({ publicOnly: true });
     return sendSuccess(res, {
       message: 'Settings fetched successfully',
-      data: {
-        ...settings,
-        studio_timezone: getStudioTimeZone(),
-      },
+      data: settings,
     });
   } catch (error) {
     console.error('getPublicSettings error:', error);

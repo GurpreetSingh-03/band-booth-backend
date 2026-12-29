@@ -9,5 +9,7 @@ router.use('/bookings', authenticate, requireAdmin, require('./booking.routes'))
 router.use('/settings', authenticate, requireAdmin, require('./setting.routes'));
 router.use('/users', authenticate, requireAdmin, require('./user.routes'));
 router.use('/dashboard', authenticate, requireAdmin, require('./dashboard.routes'));
+router.use('/contacts', authenticate, requireAdmin, require('./contact.routes'));
+router.use('/closures', authenticate, requireAdmin, require('./closure.routes'));
 
 module.exports = router;

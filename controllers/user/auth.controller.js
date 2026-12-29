@@ -185,9 +185,56 @@ const createPassword = async (req, res) => {
 // User Login: email and password (user role only)
 const login = (req, res) => loginWithRole({ req, res, expectedRole: ROLES.USER });
 
+// User Change Password (requires authenticated user + mandatory old_password)
+const changePassword = async (req, res) => {
+  try {
+    const { old_password, new_password } = req.body;
+    const user = await User.findByIdWithPassword(req.user.id);
+
+    if (!user) {
+      return sendError(res, { statusCode: HTTP_STATUS.NOT_FOUND, message: 'User not found' });
+    }
+    if (user.role !== ROLES.USER) {
+      return sendError(res, {
+        statusCode: HTTP_STATUS.FORBIDDEN,
+        message: 'Access denied: user role required',
+      });
+    }
+    if (!user.password) {
+      return sendError(res, {
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+        message: 'Account password is not set yet',
+      });
+    }
+
+    const isMatch = await bcrypt.compare(old_password, user.password);
+    if (!isMatch) {
+      return sendError(res, {
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+        message: 'Old password is incorrect',
+      });
+    }
+
+    const hashedPassword = await bcrypt.hash(new_password, BCRYPT_SALT_ROUNDS);
+    await User.setPassword(user.id, hashedPassword);
+
+    return sendSuccess(res, {
+      statusCode: HTTP_STATUS.OK,
+      message: 'Password changed successfully',
+    });
+  } catch (error) {
+    console.error('user changePassword error:', error);
+    return sendError(res, {
+      statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+      message: 'Failed to change password',
+    });
+  }
+};
+
 module.exports = {
   sendRegistrationOtp,
   verifyRegistrationOtp,
   createPassword,
   login,
+  changePassword,
 };

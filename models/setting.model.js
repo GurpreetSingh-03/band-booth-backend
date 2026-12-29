@@ -1,5 +1,10 @@
 const { pool } = require('../config/db');
-const { SETTING_VALUE_TYPES, DEFAULT_SETTINGS } = require('../config/constants');
+const {
+  SETTING_VALUE_TYPES,
+  DEFAULT_SETTINGS,
+  CORE_SETTING_KEYS,
+} = require('../config/constants');
+const { setRuntimeStudioConfig } = require('../utils/booking');
 
 const parseSettingValue = (rawValue, valueType) => {
   if (valueType === SETTING_VALUE_TYPES.BOOLEAN) {
@@ -49,13 +54,23 @@ const formatRow = (row) => ({
   updated_at: row.updated_at,
 });
 
+const syncRuntimeCacheFromMap = (map) => {
+  setRuntimeStudioConfig({
+    studio_timezone: map.studio_timezone,
+    opening_hour: Number(map.opening_hour),
+    closing_hour: Number(map.closing_hour),
+  });
+};
+
 const findAll = async ({ publicOnly = false } = {}) => {
-  const where = publicOnly ? 'WHERE is_public = TRUE' : '';
+  const where = publicOnly ? 'WHERE is_public = TRUE OR setting_key IN (?)' : '';
+  const params = publicOnly ? [CORE_SETTING_KEYS] : [];
   const [rows] = await pool.query(
     `SELECT id, setting_key, setting_value, value_type, is_public, description, created_at, updated_at
      FROM settings
      ${where}
-     ORDER BY id ASC`
+     ORDER BY id ASC`,
+    params
   );
   return rows.map(formatRow);
 };
@@ -77,6 +92,7 @@ const getSettingsMap = async ({ publicOnly = false } = {}) => {
   for (const row of rows) {
     map[row.setting_key] = row.value;
   }
+  syncRuntimeCacheFromMap(map);
   return map;
 };
 
@@ -84,13 +100,20 @@ const upsertSetting = async ({
   setting_key,
   value,
   value_type,
-  is_public = true,
-  description = null,
+  is_public,
+  description,
 }) => {
   const existing = await findByKey(setting_key);
   const resolvedType = value_type || existing?.value_type || inferValueType(value);
   const serialized = serializeSettingValue(value, resolvedType);
-  const resolvedPublic = is_public !== undefined ? Boolean(is_public) : existing ? existing.is_public : true;
+  const isCore = CORE_SETTING_KEYS.includes(setting_key);
+  const resolvedPublic = isCore
+    ? true
+    : is_public !== undefined
+      ? Boolean(is_public)
+      : existing
+        ? existing.is_public
+        : true;
   const resolvedDesc = description !== undefined ? description : existing?.description || null;
 
   await pool.query(
@@ -104,6 +127,7 @@ const upsertSetting = async ({
     [setting_key, serialized, resolvedType, resolvedPublic ? 1 : 0, resolvedDesc]
   );
 
+  await getSettingsMap();
   return findByKey(setting_key);
 };
 
@@ -120,8 +144,14 @@ const upsertMany = async (entries) => {
       const existing = existingRows[0];
       const resolvedType = item.value_type || existing?.value_type || inferValueType(item.value);
       const serialized = serializeSettingValue(item.value, resolvedType);
-      const resolvedPublic =
-        item.is_public !== undefined ? Boolean(item.is_public) : existing ? Boolean(existing.is_public) : true;
+      const isCore = CORE_SETTING_KEYS.includes(item.setting_key);
+      const resolvedPublic = isCore
+        ? true
+        : item.is_public !== undefined
+          ? Boolean(item.is_public)
+          : existing
+            ? Boolean(existing.is_public)
+            : true;
       const resolvedDesc =
         item.description !== undefined ? item.description : existing?.description || null;
 
@@ -138,6 +168,7 @@ const upsertMany = async (entries) => {
     }
 
     await connection.commit();
+    await getSettingsMap();
     return findAll();
   } catch (error) {
     await connection.rollback();

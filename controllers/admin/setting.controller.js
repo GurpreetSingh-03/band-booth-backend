@@ -1,5 +1,5 @@
 const Setting = require('../../models/setting.model');
-const { CORE_SETTING_KEYS, HTTP_STATUS } = require('../../config/constants');
+const { CORE_SETTING_KEYS, SETTING_KEYS, HTTP_STATUS } = require('../../config/constants');
 const { sendSuccess, sendError } = require('../../utils/response');
 
 const getSettings = async (req, res) => {
@@ -18,9 +18,29 @@ const getSettings = async (req, res) => {
   }
 };
 
+const validateHoursPair = (openingHour, closingHour) => {
+  if (Number(openingHour) >= Number(closingHour)) {
+    return 'opening_hour must be less than closing_hour';
+  }
+  return null;
+};
+
 const upsertSetting = async (req, res) => {
   try {
     const { setting_key, value, value_type, is_public, description } = req.body;
+
+    if (setting_key === SETTING_KEYS.OPENING_HOUR || setting_key === SETTING_KEYS.CLOSING_HOUR) {
+      const currentMap = await Setting.getSettingsMap();
+      const nextOpen =
+        setting_key === SETTING_KEYS.OPENING_HOUR ? Number(value) : Number(currentMap.opening_hour);
+      const nextClose =
+        setting_key === SETTING_KEYS.CLOSING_HOUR ? Number(value) : Number(currentMap.closing_hour);
+      const hourErr = validateHoursPair(nextOpen, nextClose);
+      if (hourErr) {
+        return sendError(res, { statusCode: HTTP_STATUS.BAD_REQUEST, message: hourErr });
+      }
+    }
+
     const saved = await Setting.upsertSetting({
       setting_key,
       value,
@@ -45,6 +65,30 @@ const upsertSetting = async (req, res) => {
 
 const updateSettings = async (req, res) => {
   try {
+    const currentMap = await Setting.getSettingsMap();
+    const knownKeys = new Set([...CORE_SETTING_KEYS, ...Object.keys(currentMap)]);
+    const unknownKeys = Object.keys(req.body).filter((k) => !knownKeys.has(k));
+
+    if (unknownKeys.length > 0) {
+      return sendError(res, {
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+        message: `Unknown setting key "${unknownKeys[0]}". Use POST /api/admin/settings to create a new custom setting.`,
+      });
+    }
+
+    const nextOpen =
+      req.body.opening_hour !== undefined
+        ? Number(req.body.opening_hour)
+        : Number(currentMap.opening_hour);
+    const nextClose =
+      req.body.closing_hour !== undefined
+        ? Number(req.body.closing_hour)
+        : Number(currentMap.closing_hour);
+    const hourErr = validateHoursPair(nextOpen, nextClose);
+    if (hourErr) {
+      return sendError(res, { statusCode: HTTP_STATUS.BAD_REQUEST, message: hourErr });
+    }
+
     const entries = Object.entries(req.body).map(([setting_key, value]) => ({
       setting_key,
       value,

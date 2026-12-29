@@ -1,5 +1,6 @@
 const Room = require('../../models/room.model');
 const Setting = require('../../models/setting.model');
+const Closure = require('../../models/closure.model');
 const { ROOM_STATUSES, HTTP_STATUS } = require('../../config/constants');
 const { getStudioTimeZone } = require('../../utils/booking');
 const { parsePagination } = require('../../utils/pagination');
@@ -49,10 +50,32 @@ const getRoomAvailability = async (req, res) => {
       return sendError(res, { statusCode: HTTP_STATUS.NOT_FOUND, message: 'Room not found' });
     }
 
-    const [bookedSlots, settings] = await Promise.all([
+    const [bookedSlots, closures, settings] = await Promise.all([
       Room.getBookedSlotsByDate(id, date),
+      Closure.getClosuresForRoomDate(id, date),
       Setting.getSettingsMap({ publicOnly: true }),
     ]);
+
+    const mappedBookings = bookedSlots.map((slot) => ({
+      start_time: slot.start_time,
+      end_time: slot.end_time,
+      duration_hours: slot.duration_hours,
+      type: 'booking',
+    }));
+
+    const mappedClosureSlots = closures.map((c) => {
+      const startTime = c.start_time || '00:00:00';
+      const endTime = c.end_time || '24:00:00';
+      const durationHours =
+        Number(String(endTime).slice(0, 2)) - Number(String(startTime).slice(0, 2));
+      return {
+        start_time: startTime,
+        end_time: endTime,
+        duration_hours: Math.max(durationHours, 0),
+        type: 'closure',
+        reason: c.reason,
+      };
+    });
 
     return sendSuccess(res, {
       message: 'Room availability fetched successfully',
@@ -68,15 +91,16 @@ const getRoomAvailability = async (req, res) => {
         date,
         booking_rules: {
           studio_timezone: getStudioTimeZone(),
+          opening_hour: Number(settings.opening_hour),
+          closing_hour: Number(settings.closing_hour),
           is_user_panel_visible: settings.is_user_panel_visible,
           is_fixed_hours: settings.is_fixed_hours,
           fixed_booking_hours: settings.fixed_booking_hours,
         },
-        booked_slots: bookedSlots.map((slot) => ({
-          start_time: slot.start_time,
-          end_time: slot.end_time,
-          duration_hours: slot.duration_hours,
-        })),
+        booked_slots: [...mappedBookings, ...mappedClosureSlots].sort((a, b) =>
+          String(a.start_time).localeCompare(String(b.start_time))
+        ),
+        closures,
       },
     });
   } catch (error) {

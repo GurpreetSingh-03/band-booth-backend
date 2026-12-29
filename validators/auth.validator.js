@@ -51,9 +51,54 @@ const loginRules = [
     .withMessage('Password is required'),
 ];
 
+const changePasswordRules = [
+  body().customSanitizer((bodyObj) => {
+    if (!bodyObj || typeof bodyObj !== 'object') return bodyObj;
+    if (bodyObj.old_password === undefined && bodyObj.oldPassword !== undefined) {
+      bodyObj.old_password = bodyObj.oldPassword;
+    }
+    if (bodyObj.new_password === undefined && bodyObj.newPassword !== undefined) {
+      bodyObj.new_password = bodyObj.newPassword;
+    }
+    if (bodyObj.confirm_password === undefined && bodyObj.confirmPassword !== undefined) {
+      bodyObj.confirm_password = bodyObj.confirmPassword;
+    }
+    return bodyObj;
+  }),
+  body('old_password')
+    .exists({ values: 'null' })
+    .withMessage('Old password is required')
+    .isString()
+    .withMessage('Old password is required')
+    .notEmpty()
+    .withMessage('Old password is required'),
+  body('new_password')
+    .exists({ values: 'null' })
+    .withMessage(`New password must be at least ${PASSWORD_MIN_LENGTH} characters`)
+    .isString()
+    .withMessage(`New password must be at least ${PASSWORD_MIN_LENGTH} characters`)
+    .isLength({ min: PASSWORD_MIN_LENGTH })
+    .withMessage(`New password must be at least ${PASSWORD_MIN_LENGTH} characters`)
+    .custom((val, { req }) => {
+      if (val === req.body.old_password) {
+        throw new Error('New password must be different from old password');
+      }
+      return true;
+    }),
+  body('confirm_password')
+    .optional()
+    .custom((val, { req }) => {
+      if (val !== req.body.new_password) {
+        throw new Error('Passwords do not match');
+      }
+      return true;
+    }),
+];
+
 module.exports = {
   sendOtpRules,
   verifyOtpRules,
   createPasswordRules,
   loginRules,
+  changePasswordRules,
 };

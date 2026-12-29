@@ -2,10 +2,16 @@ const { body, param, query } = require('express-validator');
 const {
   VALID_BOOKING_STATUSES,
   ACTIVE_BOOKING_STATUSES,
+  VALID_PAYMENT_STATUSES,
+  VALID_BOOKING_SOURCES,
+  BOOKING_SOURCES,
   MIN_BOOKING_HOUR,
   MAX_BOOKING_END_HOUR,
   BOOKING_NOTES_MAX_LENGTH,
   CANCELLATION_REASON_MAX_LENGTH,
+  PAYMENT_NOTES_MAX_LENGTH,
+  PAYMENT_METHOD_MAX_LENGTH,
+  CONTACT_LIMITS,
   PAGINATION,
 } = require('../config/constants');
 const {
@@ -97,17 +103,67 @@ const createUserBookingRules = slotBodyRules(false);
 const createAdminBookingRules = [
   ...slotBodyRules(true),
   body('user_id')
-    .optional()
+    .optional({ values: 'null' })
     .isInt({ min: 1 })
     .withMessage('Valid user_id is required')
     .toInt(),
+  body('booking_source')
+    .optional()
+    .isIn([BOOKING_SOURCES.WALK_IN, BOOKING_SOURCES.ADMIN])
+    .withMessage('booking_source must be walk_in or admin'),
+  body('customer_name')
+    .optional({ values: 'null' })
+    .isString()
+    .trim()
+    .isLength({ max: CONTACT_LIMITS.NAME_MAX_LENGTH })
+    .withMessage(`customer_name cannot exceed ${CONTACT_LIMITS.NAME_MAX_LENGTH} characters`),
+  body('customer_email')
+    .optional({ values: 'null' })
+    .isString()
+    .trim()
+    .toLowerCase()
+    .isEmail()
+    .withMessage('Valid customer_email is required'),
+  body('customer_phone')
+    .optional({ values: 'null' })
+    .isString()
+    .trim()
+    .isLength({ max: CONTACT_LIMITS.PHONE_MAX_LENGTH })
+    .withMessage(`customer_phone cannot exceed ${CONTACT_LIMITS.PHONE_MAX_LENGTH} characters`),
   body('status')
     .optional()
     .isIn(ACTIVE_BOOKING_STATUSES)
     .withMessage(`Initial status must be ${ACTIVE_BOOKING_STATUSES.join(' or ')}`),
+  body('payment_status')
+    .optional()
+    .isIn(VALID_PAYMENT_STATUSES)
+    .withMessage('Invalid payment_status'),
+  body('paid_amount')
+    .optional()
+    .isFloat({ min: 0 })
+    .withMessage('paid_amount must be a non-negative number')
+    .toFloat(),
+  body('payment_method')
+    .optional({ values: 'null' })
+    .isString()
+    .trim()
+    .isLength({ max: PAYMENT_METHOD_MAX_LENGTH })
+    .withMessage(`payment_method cannot exceed ${PAYMENT_METHOD_MAX_LENGTH} characters`),
+  body('payment_notes')
+    .optional({ values: 'null' })
+    .isString()
+    .trim()
+    .isLength({ max: PAYMENT_NOTES_MAX_LENGTH })
+    .withMessage(`payment_notes cannot exceed ${PAYMENT_NOTES_MAX_LENGTH} characters`),
 ];
 
 const listBookingsQueryRules = [
+  query('search')
+    .optional()
+    .isString()
+    .trim()
+    .isLength({ max: 150 })
+    .withMessage('search cannot exceed 150 characters'),
   query('room_id').optional().isInt({ min: 1 }).withMessage('Invalid room_id').toInt(),
   query('user_id').optional().isInt({ min: 1 }).withMessage('Invalid user_id').toInt(),
   query('date')
@@ -135,6 +191,8 @@ const listBookingsQueryRules = [
       return true;
     }),
   query('status').optional().isIn(VALID_BOOKING_STATUSES).withMessage('Invalid status filter'),
+  query('payment_status').optional().isIn(VALID_PAYMENT_STATUSES).withMessage('Invalid payment_status filter'),
+  query('booking_source').optional().isIn(VALID_BOOKING_SOURCES).withMessage('Invalid booking_source filter'),
   query('upcoming').optional().isIn(['true', 'false']).withMessage('upcoming must be true or false'),
   query('page').optional().isInt({ min: 1 }).withMessage('page must be a positive integer').toInt(),
   query('limit')
@@ -142,6 +200,11 @@ const listBookingsQueryRules = [
     .isInt({ min: 1, max: PAGINATION.MAX_LIMIT })
     .withMessage(`limit must be between 1 and ${PAGINATION.MAX_LIMIT}`)
     .toInt(),
+];
+
+const exportBookingsQueryRules = [
+  ...listBookingsQueryRules,
+  query('format').optional().isIn(['json', 'csv']).withMessage('format must be json or csv'),
 ];
 
 const cancelUserBookingRules = [
@@ -167,11 +230,43 @@ const updateBookingStatusRules = [
     .withMessage(`cancellation_reason cannot exceed ${CANCELLATION_REASON_MAX_LENGTH} characters`),
 ];
 
+const updateBookingPaymentRules = [
+  ...bookingIdParamRules,
+  body('payment_status')
+    .optional()
+    .isIn(VALID_PAYMENT_STATUSES)
+    .withMessage('Invalid payment_status'),
+  body('paid_amount')
+    .optional()
+    .isFloat({ min: 0 })
+    .withMessage('paid_amount must be a non-negative number')
+    .toFloat(),
+  body('refunded_amount')
+    .optional()
+    .isFloat({ min: 0 })
+    .withMessage('refunded_amount must be a non-negative number')
+    .toFloat(),
+  body('payment_method')
+    .optional({ values: 'null' })
+    .isString()
+    .trim()
+    .isLength({ max: PAYMENT_METHOD_MAX_LENGTH })
+    .withMessage(`payment_method cannot exceed ${PAYMENT_METHOD_MAX_LENGTH} characters`),
+  body('payment_notes')
+    .optional({ values: 'null' })
+    .isString()
+    .trim()
+    .isLength({ max: PAYMENT_NOTES_MAX_LENGTH })
+    .withMessage(`payment_notes cannot exceed ${PAYMENT_NOTES_MAX_LENGTH} characters`),
+];
+
 module.exports = {
   bookingIdParamRules,
   createUserBookingRules,
   createAdminBookingRules,
   listBookingsQueryRules,
+  exportBookingsQueryRules,
   cancelUserBookingRules,
   updateBookingStatusRules,
+  updateBookingPaymentRules,
 };

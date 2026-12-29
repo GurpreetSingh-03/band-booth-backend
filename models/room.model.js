@@ -7,7 +7,7 @@ const {
   ACTIVE_BOOKING_STATUSES,
   PAGINATION,
 } = require('../config/constants');
-const { slugify } = require('../utils/booking');
+const { slugify, getStudioNowParts } = require('../utils/booking');
 const { buildPaginationMeta } = require('../utils/pagination');
 
 const ROOM_COLUMNS = `
@@ -143,6 +143,19 @@ const hasBookings = async (roomId) => {
   return rows.length > 0;
 };
 
+const countUpcomingActiveBookings = async (roomId) => {
+  const now = getStudioNowParts();
+  const [[{ total }]] = await pool.query(
+    `SELECT COUNT(*) AS total
+     FROM bookings
+     WHERE room_id = ?
+       AND status IN (?)
+       AND (booking_date > ? OR (booking_date = ? AND end_time > ?))`,
+    [roomId, ACTIVE_BOOKING_STATUSES, now.date, now.date, now.time]
+  );
+  return Number(total || 0);
+};
+
 const deleteRoom = async (id) => {
   const [result] = await pool.query('DELETE FROM rooms WHERE id = ?', [id]);
   return result.affectedRows > 0;
@@ -166,6 +179,7 @@ module.exports = {
   createRoom,
   updateRoom,
   hasBookings,
+  countUpcomingActiveBookings,
   deleteRoom,
   getBookedSlotsByDate,
 };

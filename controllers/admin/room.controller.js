@@ -124,6 +124,21 @@ const updateRoom = async (req, res) => {
       }
     }
 
+    if (
+      req.body.status !== undefined &&
+      req.body.status !== ROOM_STATUSES.ACTIVE &&
+      room.status === ROOM_STATUSES.ACTIVE
+    ) {
+      const upcomingCount = await Room.countUpcomingActiveBookings(id);
+      if (upcomingCount > 0) {
+        cleanupFilePath(req.file?.path);
+        return sendError(res, {
+          statusCode: HTTP_STATUS.CONFLICT,
+          message: `Cannot change room status to "${req.body.status}" while ${upcomingCount} upcoming active booking(s) exist. Cancel or reschedule them first.`,
+        });
+      }
+    }
+
     const updates = {};
     const fields = [
       'name',
