@@ -3,24 +3,37 @@ const fs = require('fs');
 const path = require('path');
 const mysql = require('mysql2/promise');
 const bcrypt = require('bcryptjs');
+const { getDbConnectionConfig } = require('../config/db');
 
 const initDb = async () => {
+  const dbConfig = getDbConnectionConfig();
   const schemaPath = path.join(__dirname, '..', 'schema.sql');
-  const sql = fs.readFileSync(schemaPath, 'utf8');
+  const rawSql = fs.readFileSync(schemaPath, 'utf8');
+
+  // Remove hardcoded CREATE DATABASE / USE statements so initDb works for both local & managed URI databases
+  const tableAndSeedSql = rawSql
+    .replace(/^\s*CREATE\s+DATABASE\b[\s\S]*?;\s*/i, '')
+    .replace(/^\s*USE\s+`?[^`;\r\n]+`?\s*;\s*/i, '');
 
   const connection = await mysql.createConnection({
-    host: process.env.DB_HOST || 'localhost',
-    port: Number(process.env.DB_PORT) || 3306,
-    user: process.env.DB_USER || 'root',
-    password: process.env.DB_PASSWORD || '',
+    host: dbConfig.host,
+    port: dbConfig.port,
+    user: dbConfig.user,
+    password: dbConfig.password,
+    ...(dbConfig.isUri ? { database: dbConfig.database } : {}),
+    ...(dbConfig.ssl ? { ssl: dbConfig.ssl } : {}),
     multipleStatements: true,
   });
 
   try {
-    await connection.query(sql);
+    if (!dbConfig.isUri) {
+      await connection.query(
+        `CREATE DATABASE IF NOT EXISTS \`${dbConfig.database.replace(/`/g, '')}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
+      );
+      await connection.changeUser({ database: dbConfig.database });
+    }
 
-    const dbName = process.env.DB_NAME || 'band-booth';
-    await connection.changeUser({ database: dbName });
+    await connection.query(tableAndSeedSql);
 
     const adminEmail = process.env.ADMIN_EMAIL || 'bandboothadmin@gmail.com';
     const adminPassword = process.env.ADMIN_DEFAULT_PASSWORD || '12345678';
@@ -38,7 +51,9 @@ const initDb = async () => {
       console.log(`Seeded default admin account: ${adminEmail}`);
     }
 
-    console.log(`Database "${dbName}" initialized successfully.`);
+    console.log(
+      `Database "${dbConfig.database}" at ${dbConfig.host}:${dbConfig.port} initialized successfully.`
+    );
   } finally {
     await connection.end();
   }

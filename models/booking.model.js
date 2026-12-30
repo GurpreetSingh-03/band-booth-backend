@@ -58,9 +58,44 @@ const normalizeRequestedInstruments = (items) => {
   }));
 };
 
+const safeRollback = async (connection) => {
+  try {
+    await connection.rollback();
+  } catch {
+    // Ignore rollback failure when the underlying socket is already closed
+  }
+};
+
+const safeRelease = (connection, hadError = false) => {
+  try {
+    if (hadError && typeof connection.destroy === 'function') {
+      connection.destroy();
+      return;
+    }
+    connection.release();
+  } catch {
+    // Ignore release failure
+  }
+};
+
 const autoCompletePastBookings = async () => {
   const now = getStudioNowParts();
+
+  const [probeRows] = await pool.query(
+    `SELECT id
+     FROM bookings
+     WHERE status = ?
+       AND (booking_date < ? OR (booking_date = ? AND end_time <= ?))
+     LIMIT 1`,
+    [BOOKING_STATUSES.CONFIRMED, now.date, now.date, now.time]
+  );
+
+  if (probeRows.length === 0) {
+    return 0;
+  }
+
   const connection = await pool.getConnection();
+  let hadFatalError = false;
   try {
     await connection.beginTransaction();
 
@@ -103,10 +138,11 @@ const autoCompletePastBookings = async () => {
     await connection.commit();
     return dueRows.length;
   } catch (error) {
-    await connection.rollback();
+    hadFatalError = Boolean(error?.fatal);
+    await safeRollback(connection);
     throw error;
   } finally {
-    connection.release();
+    safeRelease(connection, hadFatalError);
   }
 };
 
@@ -226,8 +262,13 @@ const getStatusHistory = async (bookingId) => {
   }));
 };
 
-const findByIdWithDetails = async (id, { includeHistory = false } = {}) => {
-  await autoCompletePastBookings();
+const findByIdWithDetails = async (
+  id,
+  { includeHistory = false, skipAutoComplete = false } = {}
+) => {
+  if (!skipAutoComplete) {
+    await autoCompletePastBookings();
+  }
   const [rows] = await pool.query(
     `SELECT ${BOOKING_SELECT_FIELDS}
      FROM bookings b
@@ -461,23 +502,35 @@ const createBookingAtomic = async ({
   }
 
   const requestedInstruments = normalizeRequestedInstruments(instruments);
-  const connection = await pool.getConnection();
-  const lockName = `bb_room_${roomId}_${bookingDate}`;
-  let lockAcquired = false;
+  const acquireTxConnection = async () => {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const conn = await pool.getConnection();
+      try {
+        await conn.beginTransaction();
+        return conn;
+      } catch (err) {
+        if (['ECONNRESET', 'PROTOCOL_CONNECTION_LOST', 'EPIPE'].includes(err?.code) && attempt === 0) {
+          if (typeof conn.destroy === 'function') conn.destroy();
+          else conn.release();
+          continue;
+        }
+        if (typeof conn.destroy === 'function') conn.destroy();
+        else conn.release();
+        throw err;
+      }
+    }
+    throw new BookingConflictError('Could not acquire database connection', 503);
+  };
+
+  const connection = await acquireTxConnection();
+  let hadFatalError = false;
+  let createdBookingId = null;
 
   try {
-    const [[lockRow]] = await connection.query('SELECT GET_LOCK(?, 5) AS acquired', [lockName]);
-    if (!lockRow || lockRow.acquired !== 1) {
-      throw new BookingConflictError('Could not acquire room booking lock; please try again', 503);
-    }
-    lockAcquired = true;
-
-    await connection.beginTransaction();
-
-    // 1. Read room (no full-table/row FOR UPDATE lock across unrelated dates)
+    // 1. Lock the target room row inside the InnoDB transaction (automatically released on commit/rollback/disconnect)
     const [roomRows] = await connection.query(
       `SELECT id, name, dimensions, day_price, night_weekend_price, hourly_rate, pricing_mode, status
-       FROM rooms WHERE id = ? LIMIT 1`,
+       FROM rooms WHERE id = ? LIMIT 1 FOR UPDATE`,
       [roomId]
     );
     const room = roomRows[0];
@@ -681,16 +734,19 @@ const createBookingAtomic = async ({
     );
 
     await connection.commit();
-    return findByIdWithDetails(bookingId, { includeHistory: true });
+    createdBookingId = bookingId;
   } catch (error) {
-    await connection.rollback();
+    hadFatalError = Boolean(error?.fatal);
+    await safeRollback(connection);
     throw error;
   } finally {
-    if (lockAcquired) {
-      await connection.query('SELECT RELEASE_LOCK(?)', [lockName]).catch(() => {});
-    }
-    connection.release();
+    safeRelease(connection, hadFatalError);
   }
+
+  return findByIdWithDetails(createdBookingId, {
+    includeHistory: true,
+    skipAutoComplete: true,
+  });
 };
 
 const updateStatusAtomic = async ({
@@ -766,13 +822,14 @@ const updateStatusAtomic = async ({
     );
 
     await connection.commit();
-    return findByIdWithDetails(bookingId, { includeHistory: true });
   } catch (error) {
-    await connection.rollback();
+    await safeRollback(connection);
     throw error;
   } finally {
     connection.release();
   }
+
+  return findByIdWithDetails(bookingId, { includeHistory: true, skipAutoComplete: true });
 };
 
 const updatePaymentAtomic = async ({
@@ -863,13 +920,14 @@ const updatePaymentAtomic = async ({
     );
 
     await connection.commit();
-    return findByIdWithDetails(bookingId, { includeHistory: true });
   } catch (error) {
-    await connection.rollback();
+    await safeRollback(connection);
     throw error;
   } finally {
     connection.release();
   }
+
+  return findByIdWithDetails(bookingId, { includeHistory: true, skipAutoComplete: true });
 };
 
 module.exports = {
