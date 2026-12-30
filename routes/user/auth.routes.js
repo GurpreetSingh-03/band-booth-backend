@@ -8,6 +8,7 @@ const {
   createPasswordRules,
   loginRules,
   changePasswordRules,
+  resetPasswordRules,
 } = require('../../validators/auth.validator');
 const {
   sendRegistrationOtp,
@@ -15,12 +16,18 @@ const {
   createPassword,
   login,
   changePassword,
+  sendForgotPasswordOtp,
+  verifyForgotPasswordOtp,
+  resetPassword,
 } = require('../../controllers/user/auth.controller');
 
 router.post('/signup/send-otp', sendOtpRules, validateRequest, sendRegistrationOtp);
 router.post('/signup/verify-otp', verifyOtpRules, validateRequest, verifyRegistrationOtp);
 router.post('/signup/create-password', createPasswordRules, validateRequest, createPassword);
 router.post('/login', loginRules, validateRequest, login);
+router.post('/forgot-password/send-otp', sendOtpRules, validateRequest, sendForgotPasswordOtp);
+router.post('/forgot-password/verify-otp', verifyOtpRules, validateRequest, verifyForgotPasswordOtp);
+router.post('/forgot-password/reset-password', resetPasswordRules, validateRequest, resetPassword);
 router.patch(
   '/change-password',
   authenticate,

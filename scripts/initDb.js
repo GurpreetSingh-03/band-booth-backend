@@ -35,6 +35,15 @@ const initDb = async () => {
 
     await connection.query(tableAndSeedSql);
 
+    // Ensure existing otp_logs tables support forgot_password and verified_at upgrades idempotently
+    await connection.query(
+      "ALTER TABLE otp_logs MODIFY COLUMN type ENUM('registration', 'forgot_password') NOT NULL DEFAULT 'registration'"
+    );
+    const [verifiedAtCol] = await connection.query("SHOW COLUMNS FROM otp_logs LIKE 'verified_at'");
+    if (verifiedAtCol.length === 0) {
+      await connection.query('ALTER TABLE otp_logs ADD COLUMN verified_at DATETIME NULL AFTER is_used');
+    }
+
     const adminEmail = process.env.ADMIN_EMAIL || 'bandboothadmin@gmail.com';
     const adminPassword = process.env.ADMIN_DEFAULT_PASSWORD || '12345678';
     const [existingAdmins] = await connection.query(

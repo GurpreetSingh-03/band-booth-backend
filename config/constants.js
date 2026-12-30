@@ -16,6 +16,7 @@ const ROLES = {
 
 const OTP_TYPES = {
   REGISTRATION: 'registration',
+  FORGOT_PASSWORD: 'forgot_password',
 };
 
 const OTP_EXPIRY_MINUTES = 10;

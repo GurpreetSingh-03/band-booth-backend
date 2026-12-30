@@ -110,6 +110,27 @@ const sendOtpEmail = async ({ to, otp }) => {
   return sendEmail({ to, subject, text, html });
 };
 
+const sendForgotPasswordOtpEmail = async ({ to, otp }) => {
+  const subject = 'Reset Your Band Booth Password — OTP';
+  const text = `Your password reset OTP is ${otp}. It is valid for ${OTP_EXPIRY_MINUTES} minutes. If you did not request this, please ignore this email.`;
+  const html = `
+    <div style="font-family: Arial, sans-serif; color: #18181b; max-width: 520px; margin: 0 auto; padding: 24px; border: 1px solid #e4e4e7; border-radius: 10px;">
+      <h2 style="margin: 0 0 12px; color: #18181b;">Password Reset Request</h2>
+      <p style="margin: 0 0 16px; color: #3f3f46; line-height: 1.5;">
+        Use the verification code below to reset your Band Booth account password. This code is valid for <strong>${OTP_EXPIRY_MINUTES} minutes</strong>.
+      </p>
+      <div style="background: #f4f4f5; border-radius: 8px; padding: 14px 20px; text-align: center; font-size: 28px; font-weight: bold; letter-spacing: 6px; color: #18181b; margin: 16px 0;">
+        ${escapeHtml(otp)}
+      </div>
+      <p style="margin: 16px 0 0; font-size: 13px; color: #71717a;">
+        If you did not request a password reset, you can safely ignore this email.
+      </p>
+    </div>
+  `;
+
+  return sendEmail({ to, subject, text, html });
+};
+
 const formatStudioDateTime = (dateInput = new Date()) => {
   const tz = getStudioTimeZone();
   return new Intl.DateTimeFormat('en-AU', {
@@ -227,6 +248,7 @@ module.exports = {
   generateOtp,
   sendEmail,
   sendOtpEmail,
+  sendForgotPasswordOtpEmail,
   sendViaMailjet,
   buildContactEmailTemplate,
 };

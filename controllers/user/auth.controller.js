@@ -9,7 +9,7 @@ const {
   BCRYPT_SALT_ROUNDS,
   HTTP_STATUS,
 } = require('../../config/constants');
-const { generateOtp, sendOtpEmail } = require('../../utils/email');
+const { generateOtp, sendOtpEmail, sendForgotPasswordOtpEmail } = require('../../utils/email');
 const { loginWithRole } = require('../../utils/auth');
 const { sendSuccess, sendError } = require('../../utils/response');
 
@@ -231,10 +231,207 @@ const changePassword = async (req, res) => {
   }
 };
 
+// Forgot Password Step 1: Send OTP to registered customer email
+const sendForgotPasswordOtp = async (req, res) => {
+  try {
+    const { email } = req.body;
+    const user = await User.findByEmail(email);
+
+    if (!user) {
+      return sendError(res, { statusCode: HTTP_STATUS.NOT_FOUND, message: 'User not found' });
+    }
+    if (user.role !== ROLES.USER) {
+      return sendError(res, {
+        statusCode: HTTP_STATUS.FORBIDDEN,
+        message: 'Access denied: user role required',
+      });
+    }
+    if (user.status !== USER_STATUSES.ACTIVE) {
+      return sendError(res, {
+        statusCode: HTTP_STATUS.FORBIDDEN,
+        message: `Account is ${user.status}. Please contact support.`,
+      });
+    }
+    if (!user.is_verified || !user.password) {
+      return sendError(res, {
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+        message: 'Account registration is not complete. Please complete signup first.',
+      });
+    }
+
+    const otp = generateOtp();
+    await OtpLog.invalidatePreviousOtps(user.id, OTP_TYPES.FORGOT_PASSWORD);
+    await OtpLog.createOtpLog({
+      userId: user.id,
+      otp,
+      type: OTP_TYPES.FORGOT_PASSWORD,
+      expiresInMinutes: OTP_EXPIRY_MINUTES,
+    });
+
+    await sendForgotPasswordOtpEmail({ to: email, otp });
+
+    return sendSuccess(res, {
+      statusCode: HTTP_STATUS.OK,
+      message: `Password reset OTP sent to email. Valid for ${OTP_EXPIRY_MINUTES} minutes.`,
+    });
+  } catch (error) {
+    console.error('sendForgotPasswordOtp error:', error);
+    return sendError(res, {
+      statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+      message: 'Failed to send password reset OTP',
+    });
+  }
+};
+
+// Forgot Password Step 2: Verify OTP
+const verifyForgotPasswordOtp = async (req, res) => {
+  try {
+    const { email, otp } = req.body;
+    const user = await User.findByEmail(email);
+
+    if (!user) {
+      return sendError(res, { statusCode: HTTP_STATUS.NOT_FOUND, message: 'User not found' });
+    }
+    if (user.role !== ROLES.USER) {
+      return sendError(res, {
+        statusCode: HTTP_STATUS.FORBIDDEN,
+        message: 'Access denied: user role required',
+      });
+    }
+    if (user.status !== USER_STATUSES.ACTIVE) {
+      return sendError(res, {
+        statusCode: HTTP_STATUS.FORBIDDEN,
+        message: `Account is ${user.status}. Please contact support.`,
+      });
+    }
+    if (!user.is_verified || !user.password) {
+      return sendError(res, {
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+        message: 'Account registration is not complete. Please complete signup first.',
+      });
+    }
+
+    const otpLog = await OtpLog.findLatestUnusedOtp(user.id, OTP_TYPES.FORGOT_PASSWORD);
+    if (!otpLog) {
+      return sendError(res, {
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+        message: 'Invalid or expired OTP',
+      });
+    }
+    if (!otpLog.is_not_expired) {
+      return sendError(res, {
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+        message: 'OTP has expired. Please request a new one.',
+      });
+    }
+    if (otpLog.otp !== otp) {
+      return sendError(res, { statusCode: HTTP_STATUS.BAD_REQUEST, message: 'Invalid OTP' });
+    }
+
+    await OtpLog.markOtpVerified(otpLog.id);
+
+    return sendSuccess(res, {
+      statusCode: HTTP_STATUS.OK,
+      message: 'OTP verified successfully. You may now reset your password.',
+    });
+  } catch (error) {
+    console.error('verifyForgotPasswordOtp error:', error);
+    return sendError(res, {
+      statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+      message: 'Failed to verify OTP',
+    });
+  }
+};
+
+// Forgot Password Step 3: Set new password after OTP verification (also accepts otp directly)
+const resetPassword = async (req, res) => {
+  try {
+    const { email, otp, new_password } = req.body;
+    const user = await User.findByEmail(email);
+
+    if (!user) {
+      return sendError(res, { statusCode: HTTP_STATUS.NOT_FOUND, message: 'User not found' });
+    }
+    if (user.role !== ROLES.USER) {
+      return sendError(res, {
+        statusCode: HTTP_STATUS.FORBIDDEN,
+        message: 'Access denied: user role required',
+      });
+    }
+    if (user.status !== USER_STATUSES.ACTIVE) {
+      return sendError(res, {
+        statusCode: HTTP_STATUS.FORBIDDEN,
+        message: `Account is ${user.status}. Please contact support.`,
+      });
+    }
+    if (!user.is_verified || !user.password) {
+      return sendError(res, {
+        statusCode: HTTP_STATUS.BAD_REQUEST,
+        message: 'Account registration is not complete. Please complete signup first.',
+      });
+    }
+
+    let otpLogToConsume = null;
+
+    if (otp) {
+      const otpLog = await OtpLog.findLatestUnusedOtp(user.id, OTP_TYPES.FORGOT_PASSWORD);
+      if (!otpLog) {
+        return sendError(res, {
+          statusCode: HTTP_STATUS.BAD_REQUEST,
+          message: 'Invalid or expired OTP',
+        });
+      }
+      if (!otpLog.is_not_expired) {
+        return sendError(res, {
+          statusCode: HTTP_STATUS.BAD_REQUEST,
+          message: 'OTP has expired. Please request a new one.',
+        });
+      }
+      if (otpLog.otp !== otp) {
+        return sendError(res, { statusCode: HTTP_STATUS.BAD_REQUEST, message: 'Invalid OTP' });
+      }
+      otpLogToConsume = otpLog;
+    } else {
+      const verifiedLog = await OtpLog.findLatestVerifiedOtp(user.id, OTP_TYPES.FORGOT_PASSWORD);
+      if (!verifiedLog) {
+        return sendError(res, {
+          statusCode: HTTP_STATUS.FORBIDDEN,
+          message: 'Please verify your forgot password OTP first',
+        });
+      }
+      if (!verifiedLog.is_not_expired) {
+        return sendError(res, {
+          statusCode: HTTP_STATUS.BAD_REQUEST,
+          message: 'Password reset session has expired. Please request a new OTP.',
+        });
+      }
+      otpLogToConsume = verifiedLog;
+    }
+
+    const hashedPassword = await bcrypt.hash(new_password, BCRYPT_SALT_ROUNDS);
+    await User.setPassword(user.id, hashedPassword);
+    await OtpLog.consumeVerifiedOtp(otpLogToConsume.id);
+
+    return sendSuccess(res, {
+      statusCode: HTTP_STATUS.OK,
+      message: 'Password reset successfully',
+    });
+  } catch (error) {
+    console.error('resetPassword error:', error);
+    return sendError(res, {
+      statusCode: HTTP_STATUS.INTERNAL_SERVER_ERROR,
+      message: 'Failed to reset password',
+    });
+  }
+};
+
 module.exports = {
   sendRegistrationOtp,
   verifyRegistrationOtp,
   createPassword,
   login,
   changePassword,
+  sendForgotPasswordOtp,
+  verifyForgotPasswordOtp,
+  resetPassword,
 };

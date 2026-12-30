@@ -95,10 +95,46 @@ const changePasswordRules = [
     }),
 ];
 
+const resetPasswordRules = [
+  body().customSanitizer((bodyObj) => {
+    if (!bodyObj || typeof bodyObj !== 'object') return bodyObj;
+    if (bodyObj.new_password === undefined) {
+      if (bodyObj.newPassword !== undefined) bodyObj.new_password = bodyObj.newPassword;
+      else if (bodyObj.password !== undefined) bodyObj.new_password = bodyObj.password;
+    }
+    if (bodyObj.confirm_password === undefined) {
+      if (bodyObj.confirmPassword !== undefined) bodyObj.confirm_password = bodyObj.confirmPassword;
+    }
+    return bodyObj;
+  }),
+  emailRule(),
+  body('otp')
+    .optional()
+    .customSanitizer((val) => (val !== undefined && val !== null ? String(val).trim() : ''))
+    .notEmpty()
+    .withMessage('OTP cannot be empty'),
+  body('new_password')
+    .exists({ values: 'null' })
+    .withMessage(`New password must be at least ${PASSWORD_MIN_LENGTH} characters`)
+    .isString()
+    .withMessage(`New password must be at least ${PASSWORD_MIN_LENGTH} characters`)
+    .isLength({ min: PASSWORD_MIN_LENGTH })
+    .withMessage(`New password must be at least ${PASSWORD_MIN_LENGTH} characters`),
+  body('confirm_password')
+    .optional()
+    .custom((val, { req }) => {
+      if (val !== req.body.new_password) {
+        throw new Error('Passwords do not match');
+      }
+      return true;
+    }),
+];
+
 module.exports = {
   sendOtpRules,
   verifyOtpRules,
   createPasswordRules,
   loginRules,
   changePasswordRules,
+  resetPasswordRules,
 };
